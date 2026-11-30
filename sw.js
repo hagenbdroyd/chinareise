@@ -1,15 +1,15 @@
 // Offline-Speicher der Chinareise – automatisch erzeugt von tools/release.py
-const CACHE = 'chinareise-v16';
+const CACHE = 'chinareise-v17';
 const ASSETS = [
   './',
   'index.html',
   'manifest.webmanifest',
   'icons/icon-180.png',
-  'vendor/fonts.css?v=16',
-  'styles.css?v=16',
-  'vendor/hanzi-writer.min.js?v=16',
-  'vendor/hanzi-data.js?v=16',
-  'app.js?v=16',
+  'vendor/fonts.css?v=17',
+  'styles.css?v=17',
+  'vendor/hanzi-writer.min.js?v=17',
+  'vendor/hanzi-data.js?v=17',
+  'app.js?v=17',
   'vendor/fonts/mashanzheng-0.woff2',
   'vendor/fonts/nunito-0.woff2',
   'vendor/fonts/nunito-1.woff2',

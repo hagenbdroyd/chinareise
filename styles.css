@@ -671,3 +671,6 @@ button { touch-action: manipulation; }
 /* Fortschritt übertragen */
 .sync-box { width: 100%; border: 2px solid var(--line); border-radius: 12px; background: var(--paper-2); color: var(--ink); padding: 8px 10px;
   font: 600 .8rem/1.35 ui-monospace, Menlo, monospace; resize: vertical; margin-top: 6px; word-break: break-all; }
+
+/* Überschriften auf schmalen Bildschirmen sauber umbrechen */
+.section-title { flex-wrap: wrap; row-gap: 2px; }
