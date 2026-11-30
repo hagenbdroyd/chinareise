@@ -1,15 +1,15 @@
 // Offline-Speicher der Chinareise – automatisch erzeugt von tools/release.py
-const CACHE = 'chinareise-v15';
+const CACHE = 'chinareise-v16';
 const ASSETS = [
   './',
   'index.html',
   'manifest.webmanifest',
   'icons/icon-180.png',
-  'vendor/fonts.css?v=15',
-  'styles.css?v=15',
-  'vendor/hanzi-writer.min.js?v=15',
-  'vendor/hanzi-data.js?v=15',
-  'app.js?v=15',
+  'vendor/fonts.css?v=16',
+  'styles.css?v=16',
+  'vendor/hanzi-writer.min.js?v=16',
+  'vendor/hanzi-data.js?v=16',
+  'app.js?v=16',
   'vendor/fonts/mashanzheng-0.woff2',
   'vendor/fonts/nunito-0.woff2',
   'vendor/fonts/nunito-1.woff2',
@@ -36,7 +36,9 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: 'reload' umgeht den HTTP-Zwischenspeicher von GitHub (sonst evtl. alte index.html + neue Dateien)
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
@@ -48,7 +50,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   // Seite selbst: erst Netz (für Updates), offline aus dem Speicher
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then((res) => {
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => {
       const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./', copy)); return res;
     }).catch(() => caches.match('./')));
     return;
@@ -57,5 +59,5 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
     return res;
-  })));
+  }).catch(() => caches.match(req, { ignoreSearch: true }))));  // offline: notfalls andere Version derselben Datei
 });
