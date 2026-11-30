@@ -1754,7 +1754,7 @@ async function importFromCode(text) {
   const bg = document.createElement('div');
   bg.className = 'modal-bg';
   bg.innerHTML = `<div class="modal"><div style="font-size:2.6rem">📲</div><h3 style="margin:6px 0">Fortschritt übernehmen?</h3>
-    <p>Im Link: <b>${stations}</b> geschaffte Station${stations === 1 ? '' : 'en'}, <b>${(d.w || []).length}</b> Wörter, <b>${d.xp || 0}</b> XP.</p>
+    <p>Im Link: <b>${stations}</b> geschaffte Station${stations === 1 ? '' : 'en'}, <b>${(d.w || []).length}</b> Wort${(d.w || []).length === 1 ? '' : 'e'}, <b>${d.xp || 0}</b> XP.</p>
     <p style="color:var(--ink-2);font-size:.9rem">Wird mit deinem Stand auf diesem Gerät <b>zusammengeführt</b> – es geht nichts verloren.</p>
     <div style="display:flex;gap:10px;margin-top:14px"><button class="btn ghost" id="impNo" style="flex:1">Abbrechen</button><button class="btn jade" id="impYes" style="flex:1">Übernehmen</button></div></div>`;
   document.body.appendChild(bg);
@@ -1762,7 +1762,7 @@ async function importFromCode(text) {
   bg.querySelector('#impYes').onclick = () => {
     const r = mergeProgress(d);
     bg.remove(); SFX.win(); confetti(90);
-    alert(`Übernommen! ${r.newDone} neue Station${r.newDone === 1 ? '' : 'en'} und ${r.newWords} neue Wörter dazugekommen.`);
+    alert(`Übernommen! ${r.newDone} neue Station${r.newDone === 1 ? '' : 'en'} und ${r.newWords} neue${r.newWords === 1 ? 's Wort' : ' Wörter'} dazugekommen.`);
     homeChapter = null; go('home');
   };
 }
