@@ -21,7 +21,8 @@ html = re.sub(r'\?v=\d+', f'?v={version}', html)
 index.write_text(html, encoding='utf-8')
 
 assets = ['./', 'index.html', 'manifest.webmanifest']
-assets += [u for u in re.findall(r'(?:src|href)="([^"#:]+)"', html) if not u.startswith('data') and u not in assets]
+# [^"#:] schließt data:-URIs (Favicon) schon aus – data*.js (Lerninhalte) müssen unbedingt mit rein!
+assets += [u for u in re.findall(r'(?:src|href)="([^"#:]+)"', html) if u not in assets]
 assets += [f'vendor/fonts/{f.name}' for f in sorted((ROOT / 'vendor' / 'fonts').glob('*.woff2'))]
 assets += [f'icons/{f.name}' for f in sorted((ROOT / 'icons').glob('*.png'))]
 assets = list(dict.fromkeys(assets))  # doppelte Einträge würden den Offline-Speicher scheitern lassen
