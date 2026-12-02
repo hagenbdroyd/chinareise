@@ -118,7 +118,7 @@ const TONE_NAMES = { 1: '1. Ton ˉ', 2: '2. Ton ˊ', 3: '3. Ton ˇ', 4: '4. Ton 
 const SAVE_KEY = 'chinareise-v1';
 const defaultState = () => ({
   xp: 0, coins: 0, streak: 0, lastDay: null, todayDay: null, todayXp: 0,
-  done: {}, words: {},
+  done: {}, words: {}, owned: [],
   settings: { pinyin: true, toneColors: true, sfx: true, rate: 0.8, charVoices: true, deSound: true },
 });
 function load() {
@@ -198,7 +198,7 @@ const VOICE_PREFS = {
   lan: ['Shelley', 'Flo'], fwy: ['Eddy', 'Reed'], hu: ['Grandpa'], pfleg: ['Sandy'], fans: ['Flo'],
   yu: ['Flo', 'Shelley'], kong: ['Reed'], ma: ['Rocko'], kao: ['Grandpa'],
   bai: ['Grandma'], taxi: ['Rocko'], amt: ['Sandy', 'Shelley'], chen: ['Reed'], xiaofan: ['Eddy'],
-  lin: ['Shelley'], hao: ['Eddy'], sun: ['Grandpa', 'Rocko'],
+  lin: ['Shelley'], hao: ['Eddy'], sun: ['Grandpa', 'Rocko'], qian: ['Rocko', 'Eddy'],
 };
 const voiceCache = {};
 function voiceFor(who) {
@@ -318,7 +318,7 @@ function go(screen, arg) {
   stopAll();
   current = screen;
   window.scrollTo(0, 0);
-  ({ home: renderHome, album: renderAlbum, walk: renderWalk, settings: renderSettings })[screen]?.(arg);
+  ({ home: renderHome, album: renderAlbum, walk: renderWalk, settings: renderSettings, shop: renderShop })[screen]?.(arg);
 }
 
 const ACT = {
@@ -327,6 +327,9 @@ const ACT = {
   album: () => go('album'),
   walk: () => go('walk'),
   settings: () => go('settings'),
+  shop: () => go('shop'),
+  souv: (id) => openSouvenir(id),
+  buyBonus: (id) => buyBonus(id),
   lesson: (id) => startLesson(id),
   review: () => startReview(),
   say: (t) => say(t),
@@ -383,7 +386,7 @@ function topbar() {
     <div class="chips">
       <span class="chip" title="Tage in Folge">🔥 ${streakNow()}</span>
       <span class="chip" title="Level ${lv}">⭐ Lv ${lv}</span>
-      <span class="chip" title="Münzen (铜钱)">🪙 ${S.coins}</span>
+      <button class="chip chip-btn" data-act="shop" title="Münzen – ab in den Reiseladen!">🪙 ${coinsLeft()}</button>
     </div>
   </header>`;
 }
@@ -475,6 +478,7 @@ function renderHome() {
       <button class="qbtn" data-act="album"><span class="em">🀄</span>Zeichen-Album<small>${learnedChars().size}/${ALL_CHARS.length} gesammelt</small></button>
       <button class="qbtn" data-act="settings"><span class="em">⚙️</span>Einstellungen<small>Pinyin, Tempo</small></button>
     </div>
+    ${shopBanner()}
 
     <div class="section-title">🗺️ Deine Reise <small>· ${chapterState(7) === 'done' ? '🎓 abgeschlossen – 学而时习之！' : 'vom Dorf bis Shanghai · tippe eine Station an'}</small></div>
     <div class="route">
@@ -596,7 +600,8 @@ function dialogStep(d) {
 }
 
 function buildLesson(L) {
-  const idx = LESSONS.indexOf(L);
+  // Bonus-Stationen zählen so, als lägen sie direkt hinter ihrer Voraussetzung
+  const idx = L.bonus ? LESSONS.findIndex((l) => l.id === L.req) + 1 : LESSONS.indexOf(L);
   const ws = L.words.map((h) => W[h]);
   const prev = wordsOfLessons(idx - 1).filter((w) => !L.words.includes(w.hz));
   const pool = () => [...shuffle(ws), ...shuffle(prev)];
@@ -649,7 +654,7 @@ function buildBoss(L) {
 //  Lauf (Lektion / Wiederholung)
 // =====================================================================
 function startLesson(id) {
-  const L = LESSONS.find((l) => l.id === id);
+  const L = LESSONS.find((l) => l.id === id) || BONUS.find((b) => b.id === id && owns(b.id));
   if (!L) return;
   startRun({ kind: 'lesson', lesson: L, steps: L.boss ? buildBoss(L) : buildLesson(L) });
 }
@@ -728,9 +733,9 @@ function finishRun() {
     const firstTime = !S.done[L.id];
     S.done[L.id] = Math.max(S.done[L.id] || 0, stars);
     coins = stars * 5 + (L.boss && firstTime ? 88 : 0);
-    title = L.final ? 'Reise abgeschlossen! 🎓' : L.boss ? `Kapitel ${L.chapter} geschafft!` : 'Station geschafft!';
+    title = L.final ? 'Reise abgeschlossen! 🎓' : L.boss ? `Kapitel ${L.chapter} geschafft!` : L.bonus ? 'Bonus-Station geschafft!' : 'Station geschafft!';
     if (L.boss) homeChapter = L.final ? L.chapter : L.chapter + 1;
-    trophy = L.boss ? '🏆' : pick(['🎉', '🥳', '🏮', '🐉']);
+    trophy = L.boss ? '🏆' : L.bonus ? L.emoji : pick(['🎉', '🥳', '🏮', '🐉']);
     sub = L.boss ? esc(L.next || '') : esc(L.title);
   } else {
     coins = 5; title = 'Wiederholung erledigt!'; trophy = '🧠'; sub = 'Dein Gedächtnis sagt 谢谢！';
@@ -756,7 +761,9 @@ function finishRun() {
     ${newChars.length ? `<div class="section-title" style="justify-content:center">🀄 Neu im Album: ${newChars.length} Zeichen</div>
       <div class="collected">${newChars.map((c, i) => { const inf = infoFor(c); return `<div class="ccard" style="animation-delay:${0.2 + i * 0.08}s"><span class="hz ${'t' + toneOf(inf.py)}">${c}</span><small>${esc(inf.py)}</small></div>`; }).join('')}</div>` : ''}
   </div>`;
-  setCta([{ label: 'Zur Karte 🗺️', onClick: () => go('home') }]);
+  setCta(R.kind === 'lesson' && R.lesson.bonus
+    ? [{ label: '🛍️ Laden', cls: 'ghost', onClick: () => go('shop') }, { label: 'Zur Karte 🗺️', onClick: () => go('home') }]
+    : [{ label: 'Zur Karte 🗺️', onClick: () => go('home') }]);
   R = null;
 }
 
@@ -1546,6 +1553,151 @@ STEP.haggle = (st, stage) => {
 // =====================================================================
 //  Zeichen-Album
 // =====================================================================
+// =====================================================================
+//  Reiseladen 小卖部 – Souvenirs & Bonus-Stationen
+// =====================================================================
+// S.coins = insgesamt verdiente Münzen (wächst nur), S.owned = gekaufte IDs.
+// Kontostand = verdient − Preise des Gekauften → bleibt beim Zusammenführen zweier Geräte stimmig.
+const SHOP_PRICE = Object.fromEntries([...SOUVENIRS, ...BONUS].map((x) => [x.id, x.price]));
+const owns = (id) => (S.owned || []).includes(id);
+const coinsLeft = () => Math.max(0, S.coins - (S.owned || []).reduce((sum, id) => sum + (SHOP_PRICE[id] || 0), 0));
+const pyOfNum = (n) => pyForText(numToZh(n));
+const souvOpen = (s) => ['open', 'done'].includes(chapterState(s.ch));
+const bonusOpen = (b) => !!S.done[b.req];
+const reqChapter = (b) => LESSONS.find((l) => l.id === b.req)?.chapter;
+const SHOP_HELLO = { hz: '欢迎光临！你要买什么？', py: 'Huān yíng guāng lín! Nǐ yào mǎi shén me?', de: 'Herzlich willkommen! Was darf’s sein?' };
+
+function shopBanner() {
+  const left = coinsLeft();
+  const n = SOUVENIRS.filter((s) => owns(s.id)).length;
+  const canBuy = [...SOUVENIRS.filter(souvOpen), ...BONUS.filter(bonusOpen)].some((x) => !owns(x.id) && x.price <= left);
+  return `<button class="shop-banner" data-act="shop">
+    <span class="em">🛍️</span>
+    <span class="txt"><b>Reiseladen <span class="hz">小卖部</span></b>
+      <small>${canBuy ? '✨ Du kannst dir etwas leisten!' : `Souvenirs & Bonus-Stationen · ${n}/${SOUVENIRS.length} in der Vitrine`}</small></span>
+    <span class="chip">🪙 ${left}</span>
+  </button>`;
+}
+function shopLine(line) {
+  const q = CAST.qian;
+  return `<div class="line"><div class="avatar">${q.emoji}</div>
+    <div class="bubble" style="text-align:left"><div class="who" style="color:${q.color}">${q.name} · <span class="hz">${q.hz}</span></div>
+      <div class="bhz">${hzHtml(line.hz, line.py)} <button class="play" data-act="say" data-arg="${esc(line.hz)}">🔊</button></div>
+      <div class="bpy py-opt">${pyHtml(line.py)}</div><div class="bde">${esc(line.de)}</div></div></div>`;
+}
+function renderShop() {
+  current = 'shop';
+  const left = coinsLeft();
+  const nOwned = SOUVENIRS.filter((s) => owns(s.id)).length;
+  const openChs = CHAPTERS.filter((ch) => SOUVENIRS.some((s) => s.ch === ch.id && souvOpen(s)));
+  const lockedSouv = SOUVENIRS.filter((s) => !souvOpen(s) && !owns(s.id));
+  app.innerHTML = `${topbar()}
+    <div class="shop-title"><h2>🛍️ Reiseladen <span class="hz">小卖部</span></h2>
+      <div class="purse"><b>🪙 ${left}</b><small>Münzen</small></div></div>
+    <div class="hero-card shop-head">${shopLine(SHOP_HELLO)}</div>
+    <p class="shop-note">Komisch: Egal in welcher Stadt du bist – Qián Lǎobǎn ist schon da. (钱 qián heißt „Geld“ – und ist ein echter Familienname.)<br>
+      Münzen gibt’s für jede Station (5 pro ⭐, auch beim Nochmal-Spielen), +88 für jeden Boss, +5 fürs Wiederholen und fürs geschickte Feilschen.</p>
+
+    <div class="section-title">🧧 Bonus-Stationen <small>· Extra-Abenteuer mit neuen Wörtern</small></div>
+    ${BONUS.map((b) => {
+      const open = bonusOpen(b), have = owns(b.id), stars = S.done[b.id] || 0;
+      const act = have
+        ? `<button class="btn jade small" data-act="lesson" data-arg="${b.id}">▶ ${stars ? 'Nochmal' : 'Spielen'}</button>`
+        : !open ? `<span class="chip">🔒 nach Kapitel ${reqChapter(b)}</span>`
+        : `<button class="btn gold small" data-act="buyBonus" data-arg="${b.id}">${b.price} 🪙</button>${left < b.price ? `<small>noch ${b.price - left} 🪙</small>` : ''}`;
+      return `<div class="bonus-card ${have ? 'owned' : open ? '' : 'locked'}">
+        <div class="em">${b.emoji}</div>
+        <div class="info"><b>${esc(b.title)}</b>${stars ? ` <span class="bstars">${'⭐'.repeat(stars)}</span>` : ''}
+          <p>${esc(b.teaser)}</p>
+          <div class="bw"><span class="hz">${b.words.slice(0, 4).map((h) => hzHtml(h, W[h].py)).join(' · ')}</span> <small>+${b.words.length - 4} weitere</small></div></div>
+        <div class="act">${act}</div>
+      </div>`;
+    }).join('')}
+
+    <div class="section-title">🏺 Deine Vitrine <small>· ${nOwned}/${SOUVENIRS.length} Souvenirs</small></div>
+    <div class="vitrine">${SOUVENIRS.map((s) => owns(s.id)
+      ? `<button class="slot full" data-act="souv" data-arg="${s.id}" title="${esc(s.de)}">${s.emoji}</button>`
+      : '<div class="slot"></div>').join('')}</div>
+
+    <div class="section-title">🏮 Souvenirs <small>· tippe eins an</small></div>
+    ${openChs.map((ch) => `<div class="souv-ch">${ch.emoji} Kapitel ${ch.id} · <span class="hz">${ch.hz}</span></div>
+      <div class="souv-grid">${SOUVENIRS.filter((s) => s.ch === ch.id).map((s) => {
+        const have = owns(s.id);
+        return `<button class="souv ${have ? 'owned' : s.price <= left ? 'afford' : ''}" data-act="souv" data-arg="${s.id}">
+          <span class="em">${s.emoji}</span><span class="hz">${hzHtml(s.hz, s.py)}</span>
+          <small>${have ? '✓ Vitrine' : `${s.price} 🪙`}</small></button>`;
+      }).join('')}</div>`).join('')}
+    ${lockedSouv.length ? `<p class="shop-note" style="text-align:center">🔒 ${lockedSouv.length} weitere Souvenirs warten in den nächsten Kapiteln.</p>` : ''}`;
+  setCta([{ label: '← Zur Karte', cls: 'ghost', onClick: () => go('home') }]);
+}
+function openSouvenir(id, justBought = false) {
+  const s = SOUVENIRS.find((x) => x.id === id);
+  if (!s || (!souvOpen(s) && !owns(s.id))) return;
+  $$('.modal-bg').forEach((e) => e.remove());
+  const have = owns(s.id), left = coinsLeft();
+  const offer = { hz: `这个${s.hz}，${numToZh(s.price)}块！`, py: `Zhè ge ${s.py}, ${pyOfNum(s.price)} kuài!`, de: `${s.de} – ${s.price} Kuai!` };
+  const thanks = { hz: '谢谢！欢迎再来！', py: 'Xiè xie! Huān yíng zài lái!', de: 'Danke! Komm gern wieder!' };
+  const line = have ? (justBought ? thanks : null) : offer;
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal souv-modal"><button class="close-x">✕</button>
+    <div class="souv-em ${have ? 'owned' : ''}">${s.emoji}</div>
+    <div class="hz souv-hz">${hzHtml(s.hz, s.py)}</div>
+    <div class="py-big" style="font-size:1.3rem;font-weight:900">${pyHtml(s.py)}</div>
+    ${deSoundHtml(s.py, '-')}
+    <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px">${esc(s.de)}</div>
+    <div class="audio-row"><button class="icon-btn" data-act="say" data-arg="${esc(s.hz)}">🔊</button><button class="icon-btn" data-act="slow" data-arg="${esc(s.hz)}">🐢</button></div>
+    <div class="hint" style="text-align:left">💡 ${esc(s.fact)}</div>
+    ${line ? `<div class="souv-offer">${shopLine(line)}</div>` : ''}
+    ${have ? '<div class="souv-owned">✓ Steht in deiner Vitrine</div>'
+      : `<button class="btn gold wide" id="buyS" ${left < s.price ? 'disabled' : ''}>${left < s.price ? `Dir fehlen noch ${s.price - left} 🪙` : `Kaufen für ${s.price} 🪙`}</button>`}
+  </div>`;
+  document.body.appendChild(bg);
+  const close = () => { if ('speechSynthesis' in window) speechSynthesis.cancel(); bg.remove(); };
+  bg.onclick = (e) => { if (e.target === bg) close(); };
+  bg.querySelector('.close-x').onclick = close;
+  if (line) say(line.hz, { who: 'qian' }); else say(s.hz);
+  const buy = bg.querySelector('#buyS');
+  if (buy) buy.onclick = () => {
+    if (owns(s.id) || coinsLeft() < s.price) return;
+    S.owned.push(s.id); save();
+    SFX.win(); confetti(80);
+    renderShop();
+    openSouvenir(s.id, true);
+  };
+}
+function buyBonus(id) {
+  const b = BONUS.find((x) => x.id === id);
+  if (!b || owns(id) || !bonusOpen(b)) return;
+  const left = coinsLeft(), enough = left >= b.price;
+  $$('.modal-bg').forEach((e) => e.remove());
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal"><button class="close-x">✕</button>
+    <div style="font-size:3rem">${b.emoji}</div>
+    <h3 style="margin:4px 0 6px">${esc(b.title)}</h3>
+    <p style="margin:0 0 12px;color:var(--ink-2)">${esc(b.teaser)}</p>
+    <div class="bonus-words">${b.words.map((h) => `<span><b class="hz">${hzHtml(h, W[h].py)}</b><small>${esc(W[h].de)}</small></span>`).join('')}</div>
+    <button class="btn gold wide" id="buyB" ${enough ? '' : 'disabled'}>${enough ? `Freischalten für ${b.price} 🪙` : `Dir fehlen noch ${b.price - left} 🪙`}</button>
+    ${enough ? '' : '<p style="color:var(--ink-2);font-size:.85rem;margin:10px 0 0">Tipp: Wiederholen und alte Stationen nochmal spielen bringt auch Münzen.</p>'}
+  </div>`;
+  document.body.appendChild(bg);
+  const close = () => bg.remove();
+  bg.onclick = (e) => { if (e.target === bg) close(); };
+  bg.querySelector('.close-x').onclick = close;
+  bg.querySelector('#buyB').onclick = () => {
+    if (owns(id) || coinsLeft() < b.price) return;
+    S.owned.push(id); save();
+    SFX.win(); confetti(120);
+    renderShop();
+    bg.querySelector('.modal').innerHTML = `<div style="font-size:3rem">${b.emoji}</div><h3 style="margin:6px 0">Freigeschaltet! 🎉</h3>
+      <p style="color:var(--ink-2)">„${esc(b.title)}“ wartet ab jetzt hier im Laden unter den Bonus-Stationen auf dich.</p>
+      <div style="display:flex;gap:10px;margin-top:14px"><button class="btn ghost" id="bLater" style="flex:1">Später</button><button class="btn jade" id="bPlay" style="flex:1">▶ Jetzt spielen</button></div>`;
+    bg.querySelector('#bLater').onclick = close;
+    bg.querySelector('#bPlay').onclick = () => { close(); startLesson(id); };
+  };
+}
+
 function renderAlbum() {
   const albumSeen = new Set();
   const have = learnedChars();
@@ -1563,6 +1715,17 @@ function renderAlbum() {
         ? `<button class="acard" data-act="char" data-arg="${c}"><span class="hz t${toneOf(inf.py)}">${c}</span><small>${esc(inf.py)}</small></button>`
         : `<div class="acard locked" title="Noch nicht entdeckt"><span class="hz">？</span><small>???</small></div>`;
     }).join('')}</div>`; }).join('')}
+    ${(() => {
+      const chars = [...new Set(BONUS.flatMap((b) => b.words.flatMap((h) => [...h].filter(isHan))))].filter((c) => !albumSeen.has(c));
+      if (!chars.length) return '';
+      return `<div class="section-title">🧧 Bonus-Stationen <small>· ${chars.filter((c) => have.has(c)).length}/${chars.length} · freischalten im Reiseladen</small></div>
+      <div class="album-grid">${chars.map((c) => {
+        const inf = infoFor(c);
+        return have.has(c)
+          ? `<button class="acard" data-act="char" data-arg="${c}"><span class="hz t${toneOf(inf.py)}">${c}</span><small>${esc(inf.py)}</small></button>`
+          : `<div class="acard locked" title="Noch nicht entdeckt"><span class="hz">？</span><small>???</small></div>`;
+      }).join('')}</div>`;
+    })()}
     <div class="section-title">📖 Wortschatz <small>· ${words.length} Wörter · Balken = Gedächtnis-Stärke</small></div>
     <div class="hero-card" style="padding:6px 14px">${words.length ? words.map((w) => {
       const b = S.words[w.hz].box;
@@ -1709,7 +1872,7 @@ const toB64u = (bytes) => { let bin = ''; for (let i = 0; i < bytes.length; i +=
 const fromB64u = (str) => { const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(bin, (c) => c.charCodeAt(0)); };
 async function packProgress() {
   const data = {
-    v: 1, xp: S.xp, coins: S.coins, streak: S.streak, lastDay: S.lastDay, todayDay: S.todayDay, todayXp: S.todayXp, done: S.done,
+    v: 1, xp: S.xp, coins: S.coins, streak: S.streak, lastDay: S.lastDay, todayDay: S.todayDay, todayXp: S.todayXp, done: S.done, o: S.owned,
     w: Object.entries(S.words).map(([h, x]) => [h, x.box, Math.round(x.due / 60000), x.ok, x.bad]),
   };
   const raw = new TextEncoder().encode(JSON.stringify(data));
@@ -1736,7 +1899,8 @@ function mergeProgress(d) {
     else if (box > mine.box || (box === mine.box && ok + bad > mine.ok + mine.bad)) S.words[h] = theirs;
   }
   S.xp = Math.max(S.xp, d.xp || 0);
-  S.coins = Math.max(S.coins, d.coins || 0);
+  S.coins = Math.max(S.coins, d.coins || 0); // S.coins = insgesamt verdient; ausgegeben wird über S.owned
+  S.owned = [...new Set([...(S.owned || []), ...(d.o || [])])];
   if ((d.lastDay || '') > (S.lastDay || '')) { S.lastDay = d.lastDay; S.streak = d.streak; }
   else if (d.lastDay === S.lastDay) S.streak = Math.max(S.streak, d.streak || 0);
   if ((d.todayDay || '') > (S.todayDay || '')) { S.todayDay = d.todayDay; S.todayXp = d.todayXp; }
